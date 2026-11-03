@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- 支持性輔導通報系統 v3.0.0（2026-11-03）：架構調整、複製時數可加標籤 -->
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
@@ -91,9 +92,13 @@
       .col-narrow .narrow-text.long-name { font-size: 11px; }
     }
 
-    /* v2.2.0：主管介面地址連結 */
-    .addr-link { color: #0056b3; text-decoration: none; border-bottom: 1px dashed #0056b3; }
-    .addr-link:hover { color: #003d80; border-bottom-style: solid; }
+    /* v3.0.0：「操作」欄標題下方的「含標籤」切換按鈕（白底藍框，啟用時方框打勾） */
+    .tag-toggle { display: flex; align-items: center; justify-content: center; gap: 3px; margin: 6px auto 0; background-color: #fff; color: #0056b3; border: 1px solid #0056b3; font-size: 12px; font-weight: bold; padding: 3px 6px; border-radius: 4px; width: auto; white-space: nowrap; }
+    .tag-toggle:hover { background-color: #e7f1ff; color: #0056b3; }
+    .tag-toggle .chk-icon { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+    .tag-toggle .chk-mark { display: none; }
+    .tag-toggle.active .chk-mark { display: inline; }
+    th.th-action { text-align: center; }
     .search-box { margin-bottom: 15px; display: flex; gap: 10px; flex-wrap: wrap; }
     .hint { font-size: 12px; color: #666; margin-top: 5px; }
     
@@ -130,8 +135,8 @@
   <div class="container">
     
     <div id="loginSection" class="card">
-      <h2 style="display: block; text-align: center; line-height: 1.4; margin-bottom: 20px;">北市康職重<br>支持性輔導通報系統<br>(<span id="appVersionText">v2.2.0</span>)</h2>
-      <div style="text-align: center; font-size: 12px; color: #888; margin: -12px 0 18px;">最後更新：<span id="appUpdatedText">2026 年 10 月 13 日</span></div>
+      <h2 style="display: block; text-align: center; line-height: 1.4; margin-bottom: 20px;">北市康職重<br>支持性輔導通報系統<br>(<span id="appVersionText">v3.0.0</span>)</h2>
+      <div style="text-align: center; font-size: 12px; color: #888; margin: -12px 0 18px;">最後更新：<span id="appUpdatedText">2026 年 11 月 3 日</span></div>
       
       <div class="form-group">
         <label>帳號</label>
@@ -252,22 +257,6 @@
             <textarea id="remarks" placeholder="如有其他細節請在此說明..."></textarea>
           </div>
           
-          <div class="form-group hidden" id="actionLogContainer">
-            <label>📝 系統異動紀錄</label>
-            <textarea id="actionLog" readonly style="background-color: #e9ecef; font-size: 13px; height: 80px;" placeholder="目前尚無修改紀錄"></textarea>
-          </div>
-
-          <div class="grid hidden" id="agentFieldsContainer">
-            <div class="form-group">
-              <label>就服員姓名 (主管代填檢視用)</label>
-              <input type="text" id="agentName" readonly>
-            </div>
-            <div class="form-group">
-              <label>就服員電話 (主管代填檢視用)</label>
-              <input type="tel" id="agentPhone" readonly>
-            </div>
-          </div>
-
           <button type="submit" id="submitBtn">儲存並送出通報通知</button>
         </form>
       </div> 
@@ -296,7 +285,7 @@
             <thead id="dataTableHead">
             </thead>
             <tbody id="dataTableBody">
-              <tr><td colspan="12" style="text-align: center;">載入中...</td></tr>
+              <tr><td colspan="10" style="text-align: center;">載入中...</td></tr>
             </tbody>
           </table>
         </div>
@@ -309,13 +298,13 @@
     // ⚠️ 記得替換成你的最新 GAS Web App URL
     // ==================== 版本與改版公告（v2.1.0） ====================
     // 每次改版只要修改這一區：版本號、更新日期、公告內容。
-    // 規則：公告一律要更新 APP_UPDATED（更新日期）；主管專屬功能不寫進公告。
+    // 規則：公告一律要更新 APP_UPDATED（更新日期）。
     // 使用者在同一個瀏覽器看過某版本的公告後，就不會再自動跳出，直到版本號改變。
-    const APP_VERSION = "v2.2.0";
-    const APP_UPDATED = "2026 年 10 月 13 日";
+    const APP_VERSION = "v3.0.0";
+    const APP_UPDATED = "2026 年 11 月 3 日";
     const RELEASE_NOTES = [
-      { title: "歷史紀錄可凍結左側兩欄", text: "點搜尋框旁的「凍結左側兩欄」圖釘按鈕（實心圖釘代表已啟用），往右滑動表格時，「操作」與「服務使用者」會固定在左邊方便對照；再點一次即可取消。系統會記住你的選擇。" },
-      { title: "手機版表格更精簡", text: "手機上的操作按鈕改為圖示在上、文字在下的小按鈕；「服務使用者」「就服員」欄縮成一個字寬直排顯示（名字超過 3 個字會自動縮小），右側可以看到更多資料。" },
+      { title: "複製時數可加上紀錄標籤", text: "歷史紀錄「操作」欄標題下方新增「含標籤」按鈕（方框打勾代表已啟用）。啟用後按「複製時數」，會在內容上方加上 <事件>、<處遇>、<結果> 三個標籤，方便直接貼到服務紀錄填寫；再點一次即可取消。系統會記住你的選擇。" },
+      { title: "系統架構調整", text: "調整系統架構以提升資料安全性，操作方式不變。" },
       { title: "提醒：重新開案請填新的開案日期", text: "結案後重新開案，請填寫新的開案日期，累計時數會從 0 重新計算。" }
     ];
     const RELEASE_SEEN_KEY = "releaseNotesSeenVersion";
@@ -445,19 +434,9 @@
           currentUser = res.user;
           sessionToken = res.token;
 
-          const roleText = currentUser.role === 'admin' ? '主管' : '就服員';
-          document.getElementById('currentUserSpan').innerText = `${currentUser.name} (${roleText})`;
+          document.getElementById('currentUserSpan').innerText = `${currentUser.name} (就服員)`;
           document.getElementById('currentPhoneSpan').innerText = currentUser.phone;
-          document.getElementById('viewPermissionBadge').innerText = currentUser.role === 'admin' ? '主管權限：檢視所有人' : '檢視個人紀錄';
-          
-          document.getElementById('agentName').value = currentUser.name;
-          document.getElementById('agentPhone').value = currentUser.phone;
-
-          if (currentUser.role === 'admin') {
-             document.getElementById('agentFieldsContainer').classList.remove('hidden');
-          } else {
-             document.getElementById('agentFieldsContainer').classList.add('hidden');
-          }
+          document.getElementById('viewPermissionBadge').innerText = '檢視個人紀錄';
 
           document.getElementById('loginSection').classList.add('hidden');
           document.getElementById('mainSection').classList.remove('hidden');
@@ -573,7 +552,6 @@
             currentUser.phone = formValues.newPhone;
             currentUser.email = formValues.newEmail;
             document.getElementById('currentPhoneSpan').innerText = currentUser.phone;
-            document.getElementById('agentPhone').value = currentUser.phone;
             let msg = formValues.newPwd ? '聯絡資訊與密碼已更新！下次請使用新密碼。' : '聯絡資訊已更新！';
             SysMsg.success('更新成功', msg);
           } else {
@@ -592,7 +570,6 @@
       const coachingDateInput = document.getElementById('coachingDate');
       const dateLockHint = document.getElementById('dateLockHint');
       const presetCard = document.getElementById('presetCard');
-      const actionLogContainer = document.getElementById('actionLogContainer');
       const addTimeBtn = document.getElementById('addTimeBtn');
       const submitBtn = document.getElementById('submitBtn');
       const unlockBtn = document.getElementById('unlockCoreBtn');
@@ -605,8 +582,6 @@
         badge.className = 'badge-mode edit';
         switchBtn.classList.remove('hidden');
         cancelBtn.classList.remove('hidden');
-        if (currentUser && currentUser.role === 'admin') actionLogContainer.classList.remove('hidden');
-        else actionLogContainer.classList.add('hidden');
         document.getElementById('formCard').style.backgroundColor = '#ffe5e5'; 
         presetCard.classList.add('hidden');
         coachingDateInput.readOnly = true;
@@ -630,8 +605,6 @@
         badge.className = 'badge-mode edit-rest'; 
         switchBtn.classList.remove('hidden');
         cancelBtn.classList.add('hidden');
-        if (currentUser && currentUser.role === 'admin') actionLogContainer.classList.remove('hidden');
-        else actionLogContainer.classList.add('hidden');
         document.getElementById('formCard').style.backgroundColor = '#e8f4ff'; 
         presetCard.classList.add('hidden');
         coachingDateInput.readOnly = true;
@@ -650,14 +623,12 @@
         badge.className = 'badge-mode';
         switchBtn.classList.add('hidden');
         cancelBtn.classList.add('hidden');
-        actionLogContainer.classList.add('hidden'); 
         document.getElementById('formCard') ? document.getElementById('formCard').style.backgroundColor = 'white' : null;
         presetCard.classList.remove('hidden');
         coachingDateInput.readOnly = false;
         dateLockHint.classList.add('hidden');
         unlockBtn.classList.add('hidden');
         currentEditRecordId = null; 
-        document.getElementById('actionLog').value = ''; 
         
         CORE_FIELDS.forEach(id => { 
            document.getElementById(id).readOnly = false; 
@@ -682,8 +653,6 @@
         if (result.isConfirmed) {
           document.getElementById('scheduleForm').reset();
           document.getElementById('historySelect').value = '';
-          document.getElementById('agentName').value = currentUser.name;
-          document.getElementById('agentPhone').value = currentUser.phone;
           document.getElementById('dateSequenceWarning').classList.add('hidden');
           document.getElementById('openDateWarning').classList.add('hidden');
           initTimeRows();
@@ -1199,7 +1168,6 @@
       select.innerHTML += '<option value="NEW" style="font-weight:bold; color:#0056b3;">➕ 新增全新的訪視對象 (清空表單)</option>';
 
       const uniqueMap = new Map();
-      const isAdmin = currentUser && currentUser.role === 'admin';
 
       allSchedules.forEach(item => {
         const coachingTimeStr = String(item.coachingTime || ""); 
@@ -1212,8 +1180,7 @@
       uniqueMap.forEach((item, key) => {
         const opt = document.createElement('option');
         opt.value = key;
-        const agentInfo = isAdmin ? ` (就服員: ${item.agentName})` : '';
-        opt.innerText = `👤 ${item.clientName} | 開案:${getOpenDate(item)} | 到職:${formatDate(item.onboardDate)} | 🏢 ${item.companyName}${agentInfo}`;
+        opt.innerText = `👤 ${item.clientName} | 開案:${getOpenDate(item)} | 到職:${formatDate(item.onboardDate)} | 🏢 ${item.companyName}`;
         select.appendChild(opt);
       });
     }
@@ -1386,7 +1353,6 @@
       document.getElementById('contactPhone').value = phoneClean;
       
       document.getElementById('remarks').value = item.remarks || "";
-      document.getElementById('actionLog').value = item.actionLog || ""; 
       document.getElementById('dateSequenceWarning').classList.add('hidden'); 
       document.getElementById('openDateWarning').classList.add('hidden');
 
@@ -1495,8 +1461,6 @@
           
           document.getElementById('scheduleForm').reset();
           document.getElementById('historySelect').value = '';
-          document.getElementById('agentName').value = currentUser.name;
-          document.getElementById('agentPhone').value = currentUser.phone;
           initTimeRows();
           setFormMode('add');
           updateCumulativeDuration(); 
@@ -1516,8 +1480,7 @@
     // ★ 修改：限縮連線異常的範圍，並改用 O(N) 字典演算法來大幅提升計算效能
     async function loadSchedules() {
       const tbody = document.getElementById('dataTableBody');
-      const isAdmin = currentUser && currentUser.role === 'admin';
-      const colCount = isAdmin ? 12 : 10; 
+      const colCount = 10; 
       
       let res;
       try {
@@ -1652,7 +1615,6 @@
       });
 
       upcoming.sort((a,b) => new Date(a.coachingDate) - new Date(b.coachingDate));
-      const isAdminUser = currentUser && currentUser.role === 'admin';
 
       let html = `
         <div style="text-align: right; margin-bottom: 10px;">
@@ -1687,7 +1649,6 @@
                 <div style="margin-bottom: 4px;">${badge} <strong style="color:#0056b3;">${escapeHtml(formatDate(item.coachingDate))}</strong> <span style="font-size:13px; color:#555; margin-left:8px;">${escapeHtml(item.coachingTime)}</span></div>
                 <div style="font-size: 15px; font-weight: bold; margin-bottom: 4px; display:flex; align-items:center; gap:5px;">👤 ${escapeHtml(item.clientName)} </div>
                 <div style="font-size: 13px; color: #444; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">🏢 ${escapeHtml(item.companyName)}</div>
-                ${isAdminUser && String(item.workAddress || '').trim() ? `<div style="font-size: 13px; margin-top: 3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${addressHtml(item.workAddress, true)}</div>` : ''}
              </div>
            `;
          });
@@ -1764,9 +1725,7 @@
           String(item.workAddress || '').toLowerCase().includes(keyword) ||
           String(item.contactPerson || '').toLowerCase().includes(keyword) ||
           phoneClean.toLowerCase().includes(keyword) ||
-          String(item.remarks || '').toLowerCase().includes(keyword) ||
-          String(item.actionLog || '').toLowerCase().includes(keyword) ||
-          String(item.agentName || '').toLowerCase().includes(keyword)
+          String(item.remarks || '').toLowerCase().includes(keyword)
         );
       });
       
@@ -1776,12 +1735,11 @@
     function renderTable(data) {
       const thead = document.getElementById('dataTableHead');
       const tbody = document.getElementById('dataTableBody');
-      const isAdmin = currentUser && currentUser.role === 'admin';
-      const colCount = isAdmin ? 12 : 10;
+      const colCount = 10;
 
       thead.innerHTML = `
         <tr>
-          <th>操作</th>
+          <th class="th-action">操作${copyTagsBtnHtml()}</th>
           <th class="col-narrow"><span class="narrow-text">服務使用者</span></th>
           <th>開案日</th>
           <th>到職日</th>
@@ -1791,7 +1749,6 @@
           <th>事業單位/地址</th>
           <th>聯絡人/電話</th>
           <th>備註</th>
-          ${isAdmin ? '<th>異動紀錄</th><th class="col-narrow"><span class="narrow-text">就服員</span></th>' : ''}
         </tr>
       `;
 
@@ -1807,11 +1764,6 @@
         const restTimeStr = String(item.restTime || "");
         const isCanceled = (coachingTimeStr === '取消輔導' || coachingTimeStr.includes('取消'));
         
-        let adminCells = isAdmin ? `
-          <td style="color:#666; font-size:12px; min-width:180px;">${escapeHtml(item.actionLog || '-').replace(/\n/g, '<br>')}</td>
-          <td class="col-narrow"><span class="narrow-text${nameLenClass(item.agentName)}">${escapeHtml(item.agentName)}</span></td>
-        ` : '';
-
         let restHtml = "";
         if (restTimeStr && !isCanceled) {
             restHtml = `<br><small style="color:#6c757d;">(休: ${escapeHtml(restTimeStr)})</small>`;
@@ -1841,10 +1793,9 @@
           <td>${escapeHtml(formatDate(item.coachingDate))}<br><small style="color:${isCanceled?'#dc3545':'inherit'};">${escapeHtml(item.coachingTime)}</small>${restHtml}</td>
           <td><span style="color:#d9534f; font-weight:bold;">${escapeHtml(item.totalDuration)}</span></td>
           <td><span style="color:#17a2b8; font-weight:bold;">${escapeHtml(item.cumText)}</span></td>
-          <td>${escapeHtml(item.companyName)}<br><small>${addressHtml(item.workAddress, isAdmin)}</small></td>
+          <td>${escapeHtml(item.companyName)}<br><small>${escapeHtml(item.workAddress)}</small></td>
           <td>${escapeHtml(item.contactPerson)}<br><small>${escapeHtml(phoneClean)}</small></td>
           <td><small>${escapeHtml(item.remarks || '-')}</small></td>
-          ${adminCells}
         </tr>
       `}).join('');
       updateFreezeOffset();
@@ -1898,15 +1849,6 @@
       return Array.from(String(name || '').trim()).length > 3 ? ' long-name' : '';
     }
 
-    // v2.2.0：主管點地址開啟 Google 地圖（歷史紀錄表格、近期行程共用）
-    // 手機上會直接開啟 Google 地圖 App；stopPropagation 避免觸發外層卡片的點擊事件
-    function addressHtml(address, isAdmin) {
-      const text = String(address || '');
-      if (!isAdmin || !text.trim()) return escapeHtml(text);
-      const url = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(text.trim());
-      return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="addr-link" title="在 Google 地圖開啟此地址" onclick="event.stopPropagation();">📍 ${escapeHtml(text)}</a>`;
-    }
-
     // v2.1.2：預計輔導日期的上限 = 今天 + 1 年（以本機時間計算，避免時區造成差一天）
     function setCoachingDateMax() {
       const d = new Date();
@@ -1920,11 +1862,36 @@
     document.getElementById('appVersionText').innerText = APP_VERSION;
     document.getElementById('appUpdatedText').innerText = APP_UPDATED;
 
+    // v3.0.0：複製時數時，可選擇在內容上方加上 <事件>、<處遇>、<結果> 標籤
+    // 標籤之間空 2 行，<結果> 與原本內容之間空 4 行；預設不加，選擇記在各自的瀏覽器
+    const COPY_TAGS_KEY = "copyWithTags";
+    const COPY_TAGS_PREFIX = "<事件>\n\n\n<處遇>\n\n\n<結果>\n\n\n\n\n";
+    let copyTagsFallback = null; // 瀏覽器無法儲存設定時（如無痕模式），僅本次有效
+    function isCopyTagsOn() {
+      if (copyTagsFallback !== null) return copyTagsFallback;
+      try { return localStorage.getItem(COPY_TAGS_KEY) === 'on'; } catch (e) { return false; }
+    }
+    function copyTagsBtnHtml() {
+      const on = isCopyTagsOn();
+      return `<button type="button" id="copyTagsBtn" class="tag-toggle${on ? ' active' : ''}" aria-pressed="${on}" onclick="toggleCopyTags(event)" title="開啟後，按「複製時數」會在內容上方加上 &lt;事件&gt;、&lt;處遇&gt;、&lt;結果&gt; 標籤"><svg class="chk-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path class="chk-mark" d="M7 12.5l3.2 3.2L17 9"/></svg><span>含標籤</span></button>`;
+    }
+    function toggleCopyTags(e) {
+      if (e) e.stopPropagation();
+      const next = !isCopyTagsOn();
+      copyTagsFallback = next;
+      try { localStorage.setItem(COPY_TAGS_KEY, next ? 'on' : 'off'); } catch (err) { /* 略過 */ }
+      const btn = document.getElementById('copyTagsBtn');
+      if (btn) { btn.classList.toggle('active', next); btn.setAttribute('aria-pressed', String(next)); }
+      updateFreezeOffset();
+      Swal.fire({ toast: true, position: 'top-end', icon: 'info', title: next ? '複製時數：會加上事件／處遇／結果標籤' : '複製時數：不加標籤', showConfirmButton: false, timer: 1800 });
+    }
+
     function copyRecordText(e, originalIndex) {
       e.stopPropagation(); 
 
       const item = allSchedules[originalIndex];
       if (!item) return;
+      const withTags = isCopyTagsOn(); // v3.0.0
 
       const coachingTimeStr = String(item.coachingTime || ""); 
       const restTimeStr = String(item.restTime || ""); 
@@ -1950,7 +1917,7 @@
           restPart = `，扣除休息時間：${restTimeStr}`;
       }
 
-      const textToCopy = `今日前往職場提供${currentDurFormatted}輔導（時間為：${coachingTimeStr}${restPart}），目前累積支持性輔導時數${cumDurFormatted}。`;
+      const textToCopy = (withTags ? COPY_TAGS_PREFIX : '') + `今日前往職場提供${currentDurFormatted}輔導（時間為：${coachingTimeStr}${restPart}），目前累積支持性輔導時數${cumDurFormatted}。`;
 
       const textArea = document.createElement("textarea");
       textArea.value = textToCopy;
@@ -1963,7 +1930,7 @@
       try {
         const successful = document.execCommand('copy');
         if (successful) {
-          Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: '📝 已成功複製輔導文字！', showConfirmButton: false, timer: 2000 });
+          Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: withTags ? '📝 已複製輔導文字（含標籤）！' : '📝 已成功複製輔導文字！', showConfirmButton: false, timer: 2000 });
         } else {
           SysMsg.error('複製失敗', '無法自動複製，請手動複製。');
         }
