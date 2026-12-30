@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 支持性輔導通報系統 v3.0.0（2026-11-03）：架構調整、複製時數可加標籤 -->
+<!-- 支持性輔導通報系統 v3.1.0（2026-12-30）：解鎖編輯基本資料的提醒與修改確認 -->
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
@@ -128,6 +128,9 @@
 
     .upcoming-card { border: 1px solid #eee; border-left: 4px solid #0056b3; border-radius: 4px; padding: 10px; margin-bottom: 8px; background: #fafafa; cursor: pointer; transition: all 0.2s ease; }
     .upcoming-card:hover { background: #e8f4ff; transform: translateX(3px); border-color: #b6d4fe; }
+    /* v3.1.0：解鎖後改過的關鍵欄位（影響累計時數）變色並顯示提示 */
+    input.core-changed { background-color: #fff3e0 !important; border: 2px solid #e65100; }
+    .core-changed-hint { color: #b84300; font-size: 13px; font-weight: bold; margin-top: 5px; }
   </style>
 </head>
 <body>
@@ -135,8 +138,8 @@
   <div class="container">
     
     <div id="loginSection" class="card">
-      <h2 style="display: block; text-align: center; line-height: 1.4; margin-bottom: 20px;">北市康職重<br>支持性輔導通報系統<br>(<span id="appVersionText">v3.0.0</span>)</h2>
-      <div style="text-align: center; font-size: 12px; color: #888; margin: -12px 0 18px;">最後更新：<span id="appUpdatedText">2026 年 11 月 3 日</span></div>
+      <h2 style="display: block; text-align: center; line-height: 1.4; margin-bottom: 20px;">北市康職重<br>支持性輔導通報系統<br>(<span id="appVersionText">v3.1.0</span>)</h2>
+      <div style="text-align: center; font-size: 12px; color: #888; margin: -12px 0 18px;">最後更新：<span id="appUpdatedText">2026 年 12 月 30 日</span></div>
       
       <div class="form-group">
         <label>帳號</label>
@@ -300,11 +303,11 @@
     // 每次改版只要修改這一區：版本號、更新日期、公告內容。
     // 規則：公告一律要更新 APP_UPDATED（更新日期）。
     // 使用者在同一個瀏覽器看過某版本的公告後，就不會再自動跳出，直到版本號改變。
-    const APP_VERSION = "v3.0.0";
-    const APP_UPDATED = "2026 年 11 月 3 日";
+    const APP_VERSION = "v3.1.0";
+    const APP_UPDATED = "2026 年 12 月 30 日";
     const RELEASE_NOTES = [
-      { title: "複製時數可加上紀錄標籤", text: "歷史紀錄「操作」欄標題下方新增「含標籤」按鈕（方框打勾代表已啟用）。啟用後按「複製時數」，會在內容上方加上 <事件>、<處遇>、<結果> 三個標籤，方便直接貼到服務紀錄填寫；再點一次即可取消。系統會記住你的選擇。" },
-      { title: "系統架構調整", text: "調整系統架構以提升資料安全性，操作方式不變。" },
+      { title: "解鎖編輯基本資料前會先提醒", text: "修改服務使用者姓名、開案日期、到職日期或事業單位名稱，會視為不同個案/就業，累計時數將重新計算。地址、聯絡人、電話不受影響。" },
+      { title: "改了關鍵欄位會再次確認", text: "帶入舊案後，上述四欄每改完一欄就會跳出確認，並列修改前後的內容與累計時數；不小心改到可按「還原」。改過的欄位會變色提示。" },
       { title: "提醒：重新開案請填新的開案日期", text: "結案後重新開案，請填寫新的開案日期，累計時數會從 0 重新計算。" }
     ];
     const RELEASE_SEEN_KEY = "releaseNotesSeenVersion";
@@ -575,6 +578,7 @@
       const unlockBtn = document.getElementById('unlockCoreBtn');
       
       currentFormMode = mode;
+      stopCaseTracking(); // v3.1.0：切換模式、送出完成或登出時清除提示
       isEditMode = (mode === 'edit' || mode === 'edit-rest');
 
       if (mode === 'edit') {
@@ -662,15 +666,178 @@
       });
     }
 
-    function unlockCoreFields() {
-       if (currentFormMode === 'add') {
-           CORE_FIELDS.forEach(id => {
-               document.getElementById(id).readOnly = false;
-               document.getElementById(id).style.backgroundColor = '';
-           });
-           document.getElementById('unlockCoreBtn').classList.add('hidden');
-           SysMsg.success('解鎖成功', '基本資料已開放編輯。請確認修改無誤。');
-       }
+    // ==================== v3.1.0：解鎖後修改關鍵欄位的提醒與確認 ====================
+    // 這四欄決定「是否為同一案」，改了任何一欄，累計時數就會重新計算
+    const CASE_FIELD_LABELS = { clientName: '服務使用者姓名', openDate: '開案日期', onboardDate: '到職日期', companyName: '事業單位名稱' };
+    const CASE_FIELDS = Object.keys(CASE_FIELD_LABELS);
+    let caseBaseline = null;   // 帶入舊案時的原始值；null 代表不需要提醒（全新個案、修改模式）
+    let caseAccepted = {};     // 使用者已確認過的值
+    let caseReopened = false;  // 已選「重新開案」，開案日期不再重複確認
+    let caseDialogOpen = false;
+
+    // 只多了空白、全形半形或大小寫不同，不算修改（與同案判斷的規則一致）
+    function normCaseValue(value) { return cleanAndToHalfWidth(value).toLowerCase(); }
+
+    function getCaseValues() {
+      const values = {};
+      CASE_FIELDS.forEach(id => { values[id] = document.getElementById(id).value; });
+      return values;
+    }
+
+    function startCaseTracking() {
+      caseBaseline = getCaseValues();
+      caseAccepted = { ...caseBaseline };
+      caseReopened = false;
+      refreshCaseMarks();
+    }
+
+    function stopCaseTracking() {
+      caseBaseline = null;
+      caseAccepted = {};
+      caseReopened = false;
+      refreshCaseMarks();
+    }
+
+    function refreshCaseMarks() {
+      CASE_FIELDS.forEach(id => {
+        const el = document.getElementById(id);
+        const changed = !!caseBaseline && el.value.trim() !== '' && normCaseValue(el.value) !== normCaseValue(caseBaseline[id]);
+        el.classList.toggle('core-changed', changed);
+        document.getElementById(id + 'ChangedHint').classList.toggle('hidden', !changed);
+      });
+    }
+
+    function caseKeyFromValues(v) { return makeCaseKey(v.clientName, v.companyName, v.onboardDate, v.openDate); }
+
+    // 含本次的累計時數文字
+    function cumulativeTextOf(values) {
+      const total = getHistoryMinutes(caseKeyFromValues(values)) + getCurrentFormMinutes();
+      return `${Math.floor(total / 60)}小時${(total % 60).toString().padStart(2, '0')}分`;
+    }
+
+    function isCaseFieldPending(id) {
+      const el = document.getElementById(id);
+      if (!caseBaseline || currentFormMode !== 'add' || el.readOnly) return false;
+      if (!el.checkValidity()) return false; // 空白或日期不完整，等填好再確認（送出時瀏覽器會擋）
+      const now = normCaseValue(el.value);
+      if (now === normCaseValue(caseBaseline[id]) || (id === 'openDate' && caseReopened)) {
+        caseAccepted[id] = el.value;
+        return false;
+      }
+      return now !== normCaseValue(caseAccepted[id]);
+    }
+
+    // 回傳 true = 不需確認或已確認；false = 已還原或視窗被中斷
+    async function confirmCaseField(id, nextFocus = null) {
+      if (caseDialogOpen) return false;
+      if (!isCaseFieldPending(id)) return true;
+
+      const el = document.getElementById(id);
+      const base = caseBaseline;
+      const values = getCaseValues();
+      const newKey = caseKeyFromValues(values);
+      const joinsOther = allSchedules.some(item => !String(item.coachingTime || '').includes('取消') && caseKeyOf(item) === newKey);
+      const row = (label, before, after) => `
+        <div style="border:1px solid #ddd; border-radius:6px; padding:10px; margin-bottom:8px;">
+          <div style="font-size:13px; color:#666; font-weight:bold; margin-bottom:4px;">${label}</div>
+          <div style="font-size:15px; overflow-wrap:anywhere;">修改前：${escapeHtml(before || '（空白）')}</div>
+          <div style="font-size:15px; overflow-wrap:anywhere; color:#b84300; font-weight:bold;">修改後：${escapeHtml(after)}</div>
+        </div>`;
+
+      caseDialogOpen = true;
+      let result;
+      try {
+        result = await Swal.fire({
+          title: `確定修改${CASE_FIELD_LABELS[id]}？`,
+          html: `<div style="text-align:left;">
+            ${row(CASE_FIELD_LABELS[id], base[id], el.value)}
+            ${row('累計時數（含本次）', cumulativeTextOf(base), cumulativeTextOf(values))}
+            <div style="font-size:14px; line-height:1.6; color:#444;">
+              ${joinsOther ? '修改後的資料與另一個既有個案相同，時數會<b>接續該案</b>計算。' : '修改後會視為<b>不同個案/就業</b>，累計時數重新計算。'}<br>
+              只影響這次通報，過去的紀錄不會跟著改。
+              ${id === 'companyName' ? '<br>⚠️ 地址、聯絡人、電話不會自動更換，請一併確認。' : ''}
+            </div></div>`,
+          icon: 'warning',
+          showCancelButton: true,
+          confirmButtonText: '確定修改',
+          cancelButtonText: '還原',
+          confirmButtonColor: '#b84300',
+          cancelButtonColor: '#6c757d',
+          focusCancel: true,
+          allowOutsideClick: false,
+          allowEscapeKey: false,
+          returnFocus: false,
+          // 點下一欄而離開時，瀏覽器會把游標移到下一欄；等它移完再拉回視窗，避免打字輸入到後方
+          didOpen: () => setTimeout(() => { const btn = Swal.getCancelButton(); if (btn) btn.focus(); }, 0)
+        });
+      } finally {
+        caseDialogOpen = false;
+      }
+      // 視窗開著時表單已被清空或換成別的個案（例如閒置自動登出），不可再寫回資料
+      if (caseBaseline !== base) return false;
+
+      if (result.isConfirmed) {
+        caseAccepted[id] = el.value;
+      } else if (result.dismiss === Swal.DismissReason.cancel) {
+        el.value = base[id];
+        caseAccepted[id] = base[id];
+        checkDateSequence();
+        triggerCalculateDuration();
+        updateCumulativeDuration();
+      }
+      refreshCaseMarks();
+      if (nextFocus && nextFocus.isConnected) nextFocus.focus();
+      return result.isConfirmed;
+    }
+
+    // 在欄位內直接按 Enter 送出時，欄位還沒離開，所以送出前補問尚未確認的欄位
+    async function confirmPendingCaseFields() {
+      for (const id of CASE_FIELDS) {
+        if (!(await confirmCaseField(id))) return false;
+      }
+      return true;
+    }
+
+    CASE_FIELDS.forEach(id => {
+      const el = document.getElementById(id);
+      const hint = document.createElement('div');
+      hint.id = id + 'ChangedHint';
+      hint.className = 'core-changed-hint hidden';
+      hint.innerText = '✏️ 已修改，將視為不同個案/就業';
+      el.insertAdjacentElement('afterend', hint);
+      el.addEventListener('input', refreshCaseMarks);
+      el.addEventListener('change', refreshCaseMarks);
+      // 用「離開欄位」判斷，避免手動輸入日期打到一半就跳視窗
+      el.addEventListener('blur', e => confirmCaseField(id, e.relatedTarget));
+    });
+
+    async function unlockCoreFields() {
+      if (currentFormMode !== 'add') return;
+      const base = caseBaseline;
+      const result = await Swal.fire({
+        title: '解鎖前請注意',
+        html: `<div style="text-align:left; font-size:15px; line-height:1.7;">
+          修改以下任何一欄，都會視為不同個案/就業，<b style="color:#b84300;">累計時數將重新計算</b>：
+          <ul style="margin:8px 0; padding-left:24px; font-weight:bold;">${CASE_FIELDS.map(id => `<li>${CASE_FIELD_LABELS[id]}</li>`).join('')}</ul>
+          地址、聯絡人、電話可以放心修改，不影響時數。</div>`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: '我了解，解鎖',
+        cancelButtonText: '取消',
+        confirmButtonColor: '#0056b3',
+        cancelButtonColor: '#6c757d'
+      });
+      if (!result.isConfirmed || currentFormMode !== 'add' || caseBaseline !== base) return;
+      openCoreFields();
+      Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: '基本資料已開放編輯', showConfirmButton: false, timer: 2000 });
+    }
+
+    function openCoreFields() {
+      CORE_FIELDS.forEach(id => {
+        document.getElementById(id).readOnly = false;
+        document.getElementById(id).style.backgroundColor = '';
+      });
+      document.getElementById('unlockCoreBtn').classList.add('hidden');
     }
 
     function cancelCoaching() {
@@ -1115,13 +1282,32 @@
       return hours * 60 + mins;
     }
 
+    // v3.1.0：某一案在表單輔導日（含）以前的歷史分鐘數
+    function getHistoryMinutes(caseKey) {
+      const formCoachingDate = formatDate(document.getElementById('coachingDate').value);
+      let minutes = 0;
+      allSchedules.forEach((item) => {
+        if (isEditMode && item.id === currentEditRecordId) return; 
+        if (caseKeyOf(item) !== caseKey) return;
+        if (formCoachingDate && formatDate(item.coachingDate) > formCoachingDate) return;
+        if (String(item.coachingTime || "").includes("取消")) return;
+        minutes += parseDurationToMinutes(item.totalDuration);
+      });
+      return minutes;
+    }
+
+    // v3.1.0：表單上「本次執行時間」的分鐘數（格式錯誤時為 0）
+    function getCurrentFormMinutes() {
+      const text = String(document.getElementById('totalDurationText').innerText);
+      return parseDurationToMinutes(text.replace('本次執行時間：', ''));
+    }
+
     // ★ 修改：修正原本因為雙重抓取產生的效能耗損，現改用簡易版加總
     function updateCumulativeDuration() {
       const clientName = cleanAndToHalfWidth(document.getElementById('clientName').value).toLowerCase();
       const companyName = cleanAndToHalfWidth(document.getElementById('companyName').value).toLowerCase();
       const onboardDate = formatDate(document.getElementById('onboardDate').value);
       const openDate = formatDate(document.getElementById('openDate').value);
-      const formCoachingDate = formatDate(document.getElementById('coachingDate').value);
       const displayEl = document.getElementById('cumulativeDurationText');
       
       if (!clientName || !companyName || !onboardDate || !openDate) {
@@ -1130,33 +1316,7 @@
       }
 
       const currentKey = makeCaseKey(clientName, companyName, onboardDate, openDate);
-      let historyMinutes = 0;
-      
-      allSchedules.forEach((item) => {
-        if (isEditMode && item.id === currentEditRecordId) return; 
-        
-        const itemKey = caseKeyOf(item);
-        
-        if (itemKey === currentKey) {
-          const cDate = formatDate(item.coachingDate);
-          const coachingTimeStr = String(item.coachingTime || ""); 
-          
-          if (!formCoachingDate || cDate <= formCoachingDate) {
-             if (coachingTimeStr !== "取消輔導" && !coachingTimeStr.includes("取消")) {
-                 historyMinutes += parseDurationToMinutes(item.totalDuration);
-             }
-          }
-        }
-      });
-
-      const currentDurationText = String(document.getElementById('totalDurationText').innerText);
-      let currentMinutes = 0;
-      if (currentDurationText.includes('小時') && !currentDurationText.includes('錯誤')) {
-         const durStr = currentDurationText.replace('本次執行時間：', '');
-         currentMinutes = parseDurationToMinutes(durStr);
-      }
-
-      const totalMins = historyMinutes + currentMinutes;
+      const totalMins = getHistoryMinutes(currentKey) + getCurrentFormMinutes();
       const hours = Math.floor(totalMins / 60);
       const mins = totalMins % 60;
       displayEl.innerText = `累計總執行時間：${hours}小時${mins.toString().padStart(2, '0')}分`;
@@ -1190,6 +1350,7 @@
       if (!selectedKey) return;
 
       if (selectedKey === 'NEW') {
+          stopCaseTracking(); // v3.1.0：全新個案不需提醒
           CORE_FIELDS.forEach(id => { document.getElementById(id).value = ''; });
           document.getElementById('coachingDate').value = '';
           document.getElementById('remarks').value = '';
@@ -1198,7 +1359,8 @@
           triggerCalculateDuration();
           
           if (currentFormMode === 'add') {
-             unlockCoreFields();
+             openCoreFields();
+             SysMsg.success('解鎖成功', '基本資料已開放編輯。請確認修改無誤。');
           }
           return;
       }
@@ -1253,6 +1415,7 @@
             document.getElementById('unlockCoreBtn').classList.remove('hidden');
         }
 
+        startCaseTracking(); // v3.1.0：記住原始值，之後有改才提醒
         checkDateSequence(); 
         triggerCalculateDuration(); 
         askIfReopen(matched);
@@ -1280,6 +1443,7 @@
         allowOutsideClick: false
       });
       if (result.isDenied) {
+        caseReopened = true; // v3.1.0：已在此確認，填新的開案日期時不再重複詢問
         const openEl = document.getElementById('openDate');
         openEl.value = '';
         openEl.readOnly = false;
@@ -1387,6 +1551,7 @@
 
     async function submitSchedule(e, forcedSubmitType = null) {
       if (e) e.preventDefault();
+      if (!(await confirmPendingCaseFields())) return; // v3.1.0
 
       if (!checkDateSequence()) {
         SysMsg.error('日期錯誤', '預計職場輔導日期不可早於到職日期或開案日期，請修正後再送出！');
